@@ -22,10 +22,16 @@ python -I -B scripts/excerpt.py --root "D:\ExampleProject" --file src/service.py
 
 ## 做一个对照实验
 
-1. 用 `python -B scripts/lab.py list` 选概念。`batch` 为事务，`cache` 为缓存，`retry` 为幂等，`ui` 为响应顺序，`eval` 为合成样本的误报与代价，`feed` 用 [jobSeeker v0.46 的判断函数](jobseeker.md) 核对缺失证据。
+1. 用 `python -B scripts/lab.py list` 选概念。`batch` 为事务，`cache` 为缓存，`order` 为订单行数，`retry` 为重复请求产生的通知或任务，`ui` 为响应顺序，`eval` 为合成样本的误报与代价，`feed` 用 [jobSeeker v0.46 的判断函数](jobseeker.md) 核对缺失证据。
 2. 用 `python -B scripts/lab.py ask batch-1` 只取题目。首次回答前不跑结果，也不展示其他变体。若用户能独立思考，先等他明确预测一个整数，不替他补猜。
 3. 未启用练习本时，收到预测后按实际整数运行 `python -B scripts/lab.py run batch-1 --predict 0`。若用户直接要讲解，可改用 `--demo`，此时没有评分。已开启练习本时，提交实验首答就会执行并返回观测，无需再运行一次。
 4. 对照 `prediction`、`observed` 和 `trace`。仅在 `scope` 范围内解释实际结果。首答和解释分开评价。迁移用不同业务情境的变体。已见过时改用新的口头情境，明确是推演。
+
+### 先核对观测对象
+
+- [订单重试开场](coaching.md) 对应 `ask order-1`。用同一订单号 7 提交两次，`order-1` 无唯一约束，`order-2` 只增加 `UNIQUE`。两题均直接执行 `SELECT COUNT(*) FROM orders`。核对 `trace.metric` 为 `order_rows`，`trace.select_count` 是实测行数。
+- `retry-1` 和 `retry-2` 都有订单编号去重，测的是通知入队数。`retry-3` 用事件 7 和请求编号 31、32，测的是任务入队数。使用固定输入和对应题面，不把订单预测计作通知或任务预测。
+- 如果用户只说“一笔”而题目未指定唯一约束，先核对条件，或按要求用 `--demo` 做未计分的对照。未给出的预测不写成 `answer`，同一首答不能套入两个实验计分。
 
 ## 自愿使用的私人练习本
 

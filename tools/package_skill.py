@@ -12,7 +12,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills" / "careerforge"
 OUTPUT = ROOT / ".local" / "releases"
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 BASE = "careerforge-v" + VERSION
 # Only ship reviewed, fixed resource names. Never recurse over a checkout or a notebook.
 RESOURCES = (

@@ -110,6 +110,25 @@ class PackageTests(unittest.TestCase):
             self.assertEqual([s["allowed"] for s in example["trace"]["steps"]], [True, False, False])
             question = invoke("lab", "ask", "retry-1", raw=True)
             self.assertIn("?", question)
+            # A prediction about rows cannot score a notification experiment.
+            for name, rows in [("order-1", 2), ("order-2", 1)]:
+                prompt = invoke("lab", "ask", name, raw=True)
+                self.assertIn("order", prompt.lower())
+                # COUNT(*) returns one result row in both trials. Predict its value.
+                self.assertIn("integer", prompt.lower())
+                self.assertNotIn("how many rows will select", prompt.lower())
+                self.assertNotIn("notifications", prompt.lower())
+                result = invoke("lab", "run", name, "--predict", 1)
+                self.assertEqual(result["matched"], rows == 1)
+                self.assertEqual(result["trace"]["metric"], "order_rows")
+                self.assertEqual(result["trace"]["select_count"], rows)
+                self.assertEqual(result["observed"], rows)
+                self.assertEqual(result["trace"]["order_ids"], [7, 7])
+                self.assertEqual(result["trace"]["unique_order_id"], rows == 1)
+            for name in ("retry-1", "retry-2"):
+                demo = invoke("lab", "run", name, "--demo")
+                self.assertIsNone(demo["prediction"])
+                self.assertIsNone(demo["matched"])
             self.assertFalse(book.exists())
             self.assertEqual(journal("summary")["sessions"], 0)
             self.assertFalse(book.exists())
@@ -146,6 +165,24 @@ class PackageTests(unittest.TestCase):
             journal("import", backup)
             self.assertEqual(journal("summary"), report)
             self.assertEqual(journal("mistakes")[0], entry)
+            book = base / "order-rows.sqlite3"
+            rows = [
+                {"type": "start", "id": "rows", "case": "order-1", "level": 2},
+                {"type": "answer", "id": "rows", "quote": "一笔订单。", "prediction": 1,
+                 "reason": "网页显示一笔。", "action": "我重试了一次。"},
+            ]
+            journal("append", data=json.dumps(rows, ensure_ascii=False).encode())
+            answer = journal("show", "rows")["session"]["attempts"][0]
+            self.assertEqual(answer["quote"], rows[1]["quote"])
+            self.assertEqual(answer["experiment"]["trace"]["metric"], "order_rows")
+            self.assertFalse(answer["experiment"]["matched"])
+            self.assertEqual(journal("summary")["confirmedCorrections"], 0)
+            # The two order constraints and the notification questions are
+            # still one business scenario, and cannot be a new transfer.
+            unseen = journal("next", "rows")
+            self.assertEqual(unseen["case"], "retry-3")
+            self.assertNotIn("order_rows", json.dumps(unseen))
+            self.assertNotIn("observed", unseen)
             self.assertEqual({p.relative_to(skill).as_posix() for p in skill.rglob("*") if p.is_file()},
                              set(package.RESOURCES))
 

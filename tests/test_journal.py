@@ -125,6 +125,24 @@ class JournalTests(unittest.TestCase):
             journal.append_events(self.book, [START, dict(ANSWER, experiment={"matched": True})])
         self.assertFalse(self.book.exists())
 
+    def test_order_prediction_survives_export_without_grading_other_observables(self):
+        journal.append_events(self.book, [
+            dict(START, case="order-1"),
+            dict(ANSWER, quote="Two rows in orders.", prediction=2),
+            dict(START, case="retry-1", id="notifications"),
+        ])
+        journal.export_book(self.book, self.backup)
+        journal.import_book(self.other, self.backup)
+        view, records = journal.read_book(self.other)
+        self.assertEqual(records[1]["proof"]["trace"]["metric"], "order_rows")
+        self.assertEqual(records[1]["proof"]["trace"]["select_count"], 2)
+        self.assertEqual(view.summary()["lab"]["independent"], {"predictions": 1, "matched": 1})
+        self.assertEqual(view.summary()["first"]["pending"], 1)
+        self.assertEqual(view.sessions["notifications"]["attempts"], [])
+        self.assertEqual(view.next_case("demo")["case"], "retry-3")
+        with self.assertRaises(ValueError):
+            journal.append_events(self.other, dict(START, case="order-2", id="same", transferOf="demo"))
+
     def test_journal_never_claims_an_existing_unrelated_database(self):
         db = sqlite3.connect(self.other)
         try:

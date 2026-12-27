@@ -1,10 +1,12 @@
-# CareerForge Skill v0.2.0
+# CareerForge Skill v0.2.1
 
 用自己的软件项目练面试。先把第一次的想法和操作说清楚，再用证据纠正误区，最后换个情境看自己能否独立判断。默认用英文问一题，中文反馈。也能用本人的经历练 STAR，或从提供了出处的面经里选练习重点。
 
 ## 直接开始
 
 没有准备材料也能试。对启用了技能的助手说“`$careerforge 用 jobSeeker 帮我练项目`”。它会围绕 [v0.46 的真实代码](https://github.com/4shacklesss/jobSeeker/tree/064758f9d5ed407a84142ed8877da932cb3c973f) 先问一个问题。情境是模拟的，样例里的实现不算作你的个人贡献。
+
+想练重试，可以直接说“`$careerforge 用订单重试练一次，先让我预测订单表行数`”。v0.2.1 新增两组 SQLite 对照，只改变订单编号是否有唯一约束，直接查询订单行数。原有 21 个实验和历史记录继续沿用原先的测量口径。
 
 把下面一句发到启用了技能的对话里，附上一小段自己愿意分享的项目经历或代码即可。
 
@@ -24,8 +26,8 @@
 ## 选择使用方式
 
 - **本机技能**。将 [skills/careerforge](skills/careerforge/SKILL.md) 整个目录放入个人技能目录，如 `$CODEX_HOME/skills/careerforge` 或 `~/.codex/skills/careerforge`。已有同名版本时先核对，不直接覆盖。打开新对话后试用 `$careerforge`。
-- **技能包**。在支持技能上传的工作区，检查并按该工作区的导入入口选择生成的 `careerforge-v0.2.0.zip`。能否使用本地文件和脚本取决于实际环境。上传技能不等于授予远程会话本机练习本的访问权。
-- **普通聊天**。把生成的 `careerforge-v0.2.0.md` 放进对话或粘贴其中的指引，说明“按这个流程练项目”。文末有用于答后核对的带行号源码，独立作答前先别往下看。只有实际能访问脚本时才能执行实验或使用本地练习本。普通聊天可做静态核对、推演和生成续练卡，由本人带回下一轮。
+- **技能包**。在支持技能上传的工作区，检查并按该工作区的导入入口选择生成的 `careerforge-v0.2.1.zip`。能否使用本地文件和脚本取决于实际环境。上传技能不等于授予远程会话本机练习本的访问权。
+- **普通聊天**。把生成的 `careerforge-v0.2.1.md` 放进对话或粘贴其中的指引，说明“按这个流程练项目”。文末有用于答后核对的带行号源码，独立作答前先别往下看。只有实际能访问脚本时才能执行实验或使用本地练习本。普通聊天可做静态核对、推演和生成续练卡，由本人带回下一轮。
 
 两份产物可在项目根目录使用 Python 3.11 及以上版本生成，默认写入 `.local/releases/`。脚本只依赖 Python 标准库，不需要 API Key。对话由使用者选择的宿主模型完成。
 
@@ -46,15 +48,17 @@ python -I -B skills/careerforge/scripts/excerpt.py --root "D:\ExampleProject" --
 
 ## 想亲手验证时
 
-以下例子用内存中的 SQLite 模拟一次重试。先只看题面，独立预测结果，再执行最后一条。请将示例中的 `1` 换成自己的预测值。
+以下例子用内存中的 SQLite 模拟一次重试。先只看题面，独立预测订单表行数。将最后一条命令里的 `N` 换成自己的整数预测后再运行。
 
 ```sh
 python -B skills/careerforge/scripts/lab.py list
-python -B skills/careerforge/scripts/lab.py ask retry-1
-python -B skills/careerforge/scripts/lab.py run retry-1 --predict 1
+python -B skills/careerforge/scripts/lab.py ask order-1
+python -B skills/careerforge/scripts/lab.py run order-1 --predict N
 ```
 
-原有 16 个固定实验覆盖事务、缓存、重试幂等、前端响应顺序与分类误差。新增 5 个 `feed` 实验使用 jobSeeker v0.46 的固定 `check` 函数和内存数据库。它们只能验证该判断函数的行为。实验不会执行用户提供的项目、访问招聘网站或投递申请。没有真实材料支持时，面试题标为模拟。
+`order-1` 和 `order-2` 的 `trace.select_count` 是实测订单行数。`retry-1` 和 `retry-2` 测通知入队数，`retry-3` 测任务入队数。缺少关键条件或预测对象不符时，不给原答评分。只想看演示时可把 `--predict N` 换成 `--demo`。
+
+23 个固定实验还涵盖事务、缓存、前端响应顺序与分类误差。5 个 `feed` 实验使用 jobSeeker v0.46 的固定 `check` 函数和内存数据库。它们只能验证该判断函数的行为。实验不会执行用户提供的项目、访问招聘网站或投递申请。没有真实材料支持时，面试题标为模拟。
 
 ## 如何记录真实进步
 

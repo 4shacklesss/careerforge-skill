@@ -40,8 +40,10 @@ def events_for(cases):
         events.append({"type": "start", "id": key, "case": case, "level": 1 + idx % 5})
         if idx % 4 == 2:
             events.append({"id": key, "type": "help", "kind": "hint"})
+        # Use both permissible predictions for the binary feed questions.
+        prediction = idx % 2 if case.startswith("feed-") else idx
         events.append({"id": key, "type": "answer", "quote": "我的原话 🧭\n  假设不变。",
-                       "prediction": idx, "action": "先对照两次执行。", "reason": "需要区分状态与事件。"})
+                       "prediction": prediction, "action": "先对照两次执行。", "reason": "需要区分状态与事件。"})
     events.extend([
         {"id": "story", "type": "start", "mode": "star", "level": 3,
          "topic": "collaboration", "scenario": "rollout", "question": "Which change did you own?"},
@@ -68,6 +70,13 @@ def compare(previous, current, tmp):
     rows = invoke(previous, tmp, "lab", "list", raw=True).strip().splitlines()
     cases = [row.split()[0] for row in rows]
     check(cases and len(set(cases)) == len(cases), "missing historical case")
+    updated = invoke(current, tmp, "lab", "list", raw=True).strip().splitlines()
+    check(set(rows).issubset(updated), "topic, scenario or case changed")
+    for case in cases:
+        for args, raw in [(("ask", case), True), (("run", case, "--demo"), False)]:
+            before = invoke(previous, tmp, "lab", *args, raw=raw)
+            after = invoke(current, tmp, "lab", *args, raw=raw)
+            check(before == after, f"changed question or observation for {case}")
     events = events_for(cases)
     for offset in range(0, len(events), 50):
         call(previous, old, "append", payload=events[offset:offset + 50])

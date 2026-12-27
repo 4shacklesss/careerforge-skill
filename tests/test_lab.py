@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+from unittest.mock import patch
 
 from skills.careerforge.scripts import lab
 
@@ -41,6 +42,51 @@ class LabTests(unittest.TestCase):
         self.assertEqual(unguarded["trace"]["attempts"][1], {"inserted": 0, "key": 7, "queued": True})
         self.assertEqual(guarded["trace"]["attempts"][1], {"inserted": 0, "key": 7, "queued": False})
         self.assertEqual(wrong_key["trace"]["attempts"][1], {"inserted": 1, "key": 32, "queued": True})
+
+    def test_order_counts_are_direct_queries_and_only_the_constraint_changes(self):
+        statements = []
+        connect = lab.sqlite3.connect
+
+        def instrument(path):
+            self.assertEqual(path, ":memory:")
+            db = connect(path)
+            commands = []
+            statements.append(commands)
+            db.set_trace_callback(lambda sql: commands.append(sql.strip()))
+            return db
+
+        with patch.object(lab.sqlite3, "connect", side_effect=instrument):
+            plain = lab.run_case("order-1", 1)
+            unique = lab.run_case("order-2", 1)
+        self.assertEqual(len(statements), 2)
+        self.assertEqual(statements[0][0], "CREATE TABLE orders(order_id INTEGER NOT NULL)")
+        self.assertEqual(statements[1][0], "CREATE TABLE orders(order_id INTEGER NOT NULL UNIQUE)")
+        self.assertEqual(statements[0][1:], statements[1][1:])
+        self.assertEqual(statements[0].count("COMMIT"), 2)
+        self.assertEqual(statements[0].count("INSERT OR IGNORE INTO orders(order_id) VALUES(7)"), 2)
+        self.assertEqual(statements[0][-1], "SELECT COUNT(*) FROM orders")
+        for result, constrained, inserted, count in ((plain, False, [1, 1], 2), (unique, True, [1, 0], 1)):
+            self.assertEqual(result["observed"], count)
+            self.assertEqual(result["matched"], count == result["prediction"])
+            self.assertEqual(result["trace"], {
+                "metric": "order_rows", "unique_order_id": constrained, "order_ids": [7, 7],
+                "inserted": inserted, "query": "SELECT COUNT(*) FROM orders", "select_count": count,
+            })
+
+    def test_order_demos_do_not_grade_an_unspecified_prediction(self):
+        for case in ("order-1", "order-2"):
+            result = lab.run_case(case, None)
+            self.assertIsNone(result["prediction"])
+            self.assertIsNone(result["matched"])
+        self.assertEqual(lab.question("order-2").replace(" UNIQUE", ""), lab.question("order-1"))
+
+    def test_wrong_observable_or_conditions_cannot_replace_saved_order_evidence(self):
+        original = lab.run_case("order-1", 2)
+        for changes in ({"metric": "notifications"}, {"query": "SELECT COUNT(*) FROM queue"},
+                        {"select_count": 1}, {"select_count": True}, {"unique_order_id": True}, {"order_ids": [7, 8]}):
+            altered = dict(original, trace={**original["trace"], **changes})
+            with self.assertRaises(ValueError):
+                lab.read_observation("order-1", 2, altered)
 
     def test_response_order_and_threshold_boundaries(self):
         for case, expected in (("ui-1", [14, 9]), ("ui-2", [14, 14]), ("ui-3", [5, 5])):

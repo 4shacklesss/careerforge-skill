@@ -25,6 +25,15 @@ class Case:
     question: str
 
 
+_COUNT_ORDERS = "SELECT COUNT(*) FROM orders"
+_ORDER_PROMPT = (
+    "A client sends order 7, loses the reply, and sends the same order again. The SQLite orders table "
+    "starts empty. Its only column is order_id INTEGER NOT NULL{constraint}. Each request uses "
+    "INSERT OR IGNORE and commits separately. There is no other deduplication. "
+    "What integer value will " + _COUNT_ORDERS + " report after both commits?"
+)
+
+
 CASES = {
     "batch-1": Case("transactions", "inventory",
         "An empty SQLite table should receive products 1, 2, 3. One transaction inserts only 1 and 2 "
@@ -103,6 +112,8 @@ CASES = {
         "A warehouse reuses the jobSeeker v0.46 check function unchanged for inventory. A shelf showed "
         "19 distinct products on its first scan and 4 on the next day. Both reports are valid. Can omissions "
         "from the second report count as evidence of absence (1 for yes, 0 for no)?"),
+    "order-1": Case("idempotency", "orders", _ORDER_PROMPT.format(constraint="")),
+    "order-2": Case("idempotency", "orders", _ORDER_PROMPT.format(constraint=" UNIQUE")),
 }
 
 
@@ -154,6 +165,22 @@ def _cache(case):
     return after, dict(before=before, source_reads=reads, source_after=source[key]), "只测字典缓存，不模拟并发或过期。"
 
 
+def _order(case):
+    """Vary only the uniqueness constraint. Measure orders directly, without a queue."""
+    unique = case == "order-2"
+    order_ids, inserted = [7, 7], []
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.execute("CREATE TABLE orders(order_id INTEGER NOT NULL UNIQUE)" if unique else
+                   "CREATE TABLE orders(order_id INTEGER NOT NULL)")
+        for order_id in order_ids:
+            with db:
+                inserted.append(db.execute("INSERT OR IGNORE INTO orders(order_id) VALUES(?)", (order_id,)).rowcount)
+        rows = db.execute(_COUNT_ORDERS).fetchone()[0]
+    trace = dict(metric="order_rows", unique_order_id=unique, order_ids=order_ids, inserted=inserted,
+                 query=_COUNT_ORDERS, select_count=rows)
+    return rows, trace, "只测两次提交后 SQLite 订单表的行数。未创建通知、发货任务或真实订单。"
+
+
 def _retry(case):
     with closing(sqlite3.connect(":memory:")) as db:
         db.execute("CREATE TABLE seen(id INTEGER PRIMARY KEY)")
@@ -195,7 +222,7 @@ def _eval(case):
     return value, dict(choices=choices, false_positives=fp, false_negatives=fn), "仅为固定合成样本，不代表真实模型效果。"
 
 
-_EXPERIMENTS = {"batch": _batch, "cache": _cache, "retry": _retry, "ui": _ui, "eval": _eval,
+_EXPERIMENTS = {"batch": _batch, "cache": _cache, "retry": _retry, "order": _order, "ui": _ui, "eval": _eval,
                 "feed": volume.observe}
 
 
@@ -228,6 +255,13 @@ def read_observation(case, prediction, saved):
             or saved["matched"] is not (prediction == saved["observed"])
             or not isinstance(saved["trace"], dict) or not isinstance(saved["scope"], str)):
         raise ValueError("历史实验记录缺失或版本冲突，请保留原始备份")
+    if case in ("order-1", "order-2"):
+        trace = saved["trace"]
+        if (trace.get("metric") != "order_rows" or trace.get("query") != _COUNT_ORDERS
+                or trace.get("unique_order_id") is not (case == "order-2")
+                or trace.get("order_ids") != [7, 7]
+                or type(trace.get("select_count")) is not int or trace["select_count"] != saved["observed"]):
+            raise ValueError("预测对象、约束或订单表实测行数不符，请保留原始备份")
     return saved
 
 

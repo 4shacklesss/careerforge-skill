@@ -2,6 +2,14 @@
 
 按用户的上一句选下一步。以下每一问都用于不同的轮次，不连续发成题单。
 
+## 用订单重试开一题
+
+用户说“用订单重试练一次”时，首轮只给这个模拟问题。若他还不知道重试是什么意思，先解释“第一次没收到回复，客户端把相同请求再送一次”。
+
+> A client sends order 7, loses the reply, and sends the same order again. The SQLite orders table starts empty. Its only column is `order_id INTEGER NOT NULL`. Each request uses `INSERT OR IGNORE` and commits separately. There is no other deduplication. What integer value will `SELECT COUNT(*) FROM orders` report after both commits?
+
+等用户预测订单表行数。若他谈到通知或发货，先确认预测对象。若旧题没有说数据库如何处理重复编号，保留当时的假设。明确新条件后再收一次预测，不倒填首答。用户想继续时，只改变订单编号是否有唯一约束，等他再次预测后再对照结果。
+
 ## 追问一个真实的项目决定
 
 用户说自己做了职位同步，在重新抓取时偶尔丢数据。先请他描述自己负责的部分，再沿一条请求追踪。若他已经说明了所有权和实现，可以直接追问最薄弱的环节。
