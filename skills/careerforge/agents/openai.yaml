@@ -1,0 +1,4 @@
+interface:
+  display_name: "CareerForge"
+  short_description: "Practice project deep dives and evidence-based STAR answers"
+  default_prompt: "Use $careerforge to run one adaptive software interview question at a time using my project and job description."
