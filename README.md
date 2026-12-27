@@ -1,8 +1,10 @@
-# CareerForge Skill v0.1.0
+# CareerForge Skill v0.2.0
 
 用自己的软件项目练面试。先把第一次的想法和操作说清楚，再用证据纠正误区，最后换个情境看自己能否独立判断。默认用英文问一题，中文反馈。也能用本人的经历练 STAR，或从提供了出处的面经里选练习重点。
 
 ## 直接开始
+
+没有准备材料也能试。对启用了技能的助手说“`$careerforge 用 jobSeeker 帮我练项目`”。它会围绕 [v0.46 的真实代码](https://github.com/4shacklesss/jobSeeker/tree/064758f9d5ed407a84142ed8877da932cb3c973f) 先问一个问题。情境是模拟的，样例里的实现不算作你的个人贡献。
 
 把下面一句发到启用了技能的对话里，附上一小段自己愿意分享的项目经历或代码即可。
 
@@ -22,8 +24,8 @@
 ## 选择使用方式
 
 - **本机技能**。将 [skills/careerforge](skills/careerforge/SKILL.md) 整个目录放入个人技能目录，如 `$CODEX_HOME/skills/careerforge` 或 `~/.codex/skills/careerforge`。已有同名版本时先核对，不直接覆盖。打开新对话后试用 `$careerforge`。
-- **技能包**。在支持技能上传的工作区，检查并按该工作区的导入入口选择生成的 `careerforge-v0.1.0.zip`。能否使用本地文件和脚本取决于实际环境。上传技能不等于授予远程会话本机练习本的访问权。
-- **普通聊天**。把生成的 `careerforge-v0.1.0.md` 放进对话或粘贴其中的指引，说明“按这个流程练项目”。可以做问答、核对已有证据并生成续练卡。没有脚本时，实验按推演处理，下一轮由本人带回续练卡。
+- **技能包**。在支持技能上传的工作区，检查并按该工作区的导入入口选择生成的 `careerforge-v0.2.0.zip`。能否使用本地文件和脚本取决于实际环境。上传技能不等于授予远程会话本机练习本的访问权。
+- **普通聊天**。把生成的 `careerforge-v0.2.0.md` 放进对话或粘贴其中的指引，说明“按这个流程练项目”。文末有用于答后核对的带行号源码，独立作答前先别往下看。只有实际能访问脚本时才能执行实验或使用本地练习本。普通聊天可做静态核对、推演和生成续练卡，由本人带回下一轮。
 
 两份产物可在项目根目录使用 Python 3.11 及以上版本生成，默认写入 `.local/releases/`。脚本只依赖 Python 标准库，不需要 API Key。对话由使用者选择的宿主模型完成。
 
@@ -31,6 +33,16 @@
 python -B tools/package_skill.py
 python -B tools/package_skill.py --check
 ```
+
+## 用自己的代码
+
+最简单的方式是贴一段脱敏代码，并说明自己负责哪部分。若希望本机读取指定行，可以给出绝对根目录、相对文件名和起止行。例如“用 `D:\ExampleProject` 下 `src/service.py` 的第 10 到 24 行追问我失败路径”。也能先自行查看选段。
+
+```sh
+python -I -B skills/careerforge/scripts/excerpt.py --root "D:\ExampleProject" --file src/service.py --start 10 --end 24
+```
+
+工具只打开选中的单个本地 UTF-8 源码文件，检查整份文件的常见敏感标记，返回带真实行号的选段。文件上限 128 KiB，最多 48 行、3,600 字。不会执行源码。过滤无法识别全部隐私，请勿选择含凭据或不能分享的代码。需要时直接贴脱敏片段。
 
 ## 想亲手验证时
 
@@ -42,7 +54,7 @@ python -B skills/careerforge/scripts/lab.py ask retry-1
 python -B skills/careerforge/scripts/lab.py run retry-1 --predict 1
 ```
 
-16 个固定实验覆盖事务、缓存、重试幂等、前端响应顺序与分类误差。结果只说明给定条件下的观测。实验不会执行用户提供的项目、访问招聘网站或投递申请。没有真实材料支持时，面试题标为模拟。
+原有 16 个固定实验覆盖事务、缓存、重试幂等、前端响应顺序与分类误差。新增 5 个 `feed` 实验使用 jobSeeker v0.46 的固定 `check` 函数和内存数据库。它们只能验证该判断函数的行为。实验不会执行用户提供的项目、访问招聘网站或投递申请。没有真实材料支持时，面试题标为模拟。
 
 ## 如何记录真实进步
 
@@ -63,4 +75,4 @@ python -B skills/careerforge/scripts/journal.py summary
 python -B -m unittest discover -s tests -v
 ```
 
-测试覆盖岗位材料校验、固定实验、答题分支、历史实验留证、导入导出、并发写入和打包后在新目录运行。测试不连接外部模型。请用[对话验收场景](docs/EVALUATION.md)另行观察追问质量和能否独立迁移。
+测试覆盖岗位材料校验、单文件边界、固定实验、答题分支、历史实验留证、导入导出、并发写入和打包后在新目录运行。升级与集成检查见[验收说明](docs/VALIDATION.md)。测试不连接外部模型。请用[对话验收场景](docs/EVALUATION.md)另行观察追问质量和能否独立迁移。

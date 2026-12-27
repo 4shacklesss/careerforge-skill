@@ -41,6 +41,16 @@ class PackageTests(unittest.TestCase):
             self.assertNotIn("def main(", card)
             self.assertNotIn("name: careerforge", card)
             self.assertIn(files["references/coaching.md"].decode().splitlines()[0], card)
+            source, notes = files["references/jobseeker.md"].decode().split("<!-- coach-only -->")
+            self.assertIn(source.strip(), card)
+            evidence = files["references/jobseeker-source.md"].decode().strip()
+            self.assertTrue(card.strip().endswith(evidence))
+            self.assertNotIn(notes.strip(), card)
+            self.assertNotIn("<!-- coach-only -->", card)
+            corrupt = dict(files)
+            corrupt["references/jobseeker.md"] = files["references/jobseeker.md"].replace(b"<!-- coach-only -->", b"")
+            with self.assertRaises(ValueError):
+                package.chat_card(corrupt)
             (root / "scripts" / "lab.py").write_text("invalid python!", encoding="utf-8")
             with self.assertRaises(SyntaxError):
                 package.build(root)
@@ -88,6 +98,16 @@ class PackageTests(unittest.TestCase):
             job = base / "sample.jobseeker.json"
             job.write_text(sample, encoding="utf-8")
             self.assertEqual(invoke("handoff", job), json.loads(sample))
+            src = base / "sample project"
+            src.mkdir()
+            (src / "feature.py").write_text("def flag():\n    return True\n", encoding="utf-8")
+            excerpt = invoke("excerpt", "--root", src, "--file", "feature.py", "--start", 2, "--end", 2)
+            self.assertEqual(excerpt["file"], "feature.py")
+            self.assertEqual(excerpt["lines"], [{"number": 2, "text": "    return True"}])
+            self.assertNotIn(str(src), json.dumps(excerpt))
+            example = invoke("lab", "run", "feed-3", "--predict", 0)
+            self.assertTrue(example["matched"])
+            self.assertEqual([s["allowed"] for s in example["trace"]["steps"]], [True, False, False])
             question = invoke("lab", "ask", "retry-1", raw=True)
             self.assertIn("?", question)
             self.assertFalse(book.exists())

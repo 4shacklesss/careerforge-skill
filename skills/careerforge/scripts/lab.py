@@ -7,6 +7,11 @@ import json
 import sqlite3
 import sys
 
+if __package__:
+    from . import volume
+else:
+    import volume
+
 
 # This version pins both the prompts and the experiment implementations. Add a
 # versioned reader if the semantics change. Never reuse an existing case ID.
@@ -80,6 +85,24 @@ CASES = {
         "For four documents the gold labels are [0, 1, 1, 0] and model scores are [75, 65, 45, 25]. "
         "A score of at least 60 counts as positive. A false negative costs 5 units and a false positive "
         "costs 2. Correct decisions cost zero. What is the total error cost?"),
+    "feed-1": Case("absence-evidence", "job listings",
+        "In jobSeeker v0.46 a board with a recorded 20 postings returns 5 distinct postings the next day. "
+        "The response passes validation. Does check permit the omissions to count as evidence of absence "
+        "(1 for yes, 0 for no)?"),
+    "feed-2": Case("absence-evidence", "job listings",
+        "In jobSeeker v0.46 a board with a recorded 20 postings returns 6 distinct postings the next day. "
+        "The response passes validation. Does check permit the omissions to count as evidence of absence "
+        "(1 for yes, 0 for no)?"),
+    "feed-3": Case("absence-evidence", "job listings",
+        "In jobSeeker v0.46 a board has valid counts of 20 on Monday, 5 on Tuesday morning and 5 on Tuesday "
+        "afternoon. Can that last response count as evidence of absence (1 for yes, 0 for no)?"),
+    "feed-4": Case("absence-evidence", "job listings",
+        "In jobSeeker v0.46 a board has valid counts of 20 on Monday, 5 on Tuesday and 5 on Wednesday. "
+        "Can that last response count as evidence of absence (1 for yes, 0 for no)?"),
+    "feed-5": Case("absence-evidence", "warehouse stock",
+        "A warehouse reuses the jobSeeker v0.46 check function unchanged for inventory. A shelf showed "
+        "19 distinct products on its first scan and 4 on the next day. Both reports are valid. Can omissions "
+        "from the second report count as evidence of absence (1 for yes, 0 for no)?"),
 }
 
 
@@ -172,7 +195,8 @@ def _eval(case):
     return value, dict(choices=choices, false_positives=fp, false_negatives=fn), "仅为固定合成样本，不代表真实模型效果。"
 
 
-_EXPERIMENTS = {"batch": _batch, "cache": _cache, "retry": _retry, "ui": _ui, "eval": _eval}
+_EXPERIMENTS = {"batch": _batch, "cache": _cache, "retry": _retry, "ui": _ui, "eval": _eval,
+                "feed": volume.observe}
 
 
 def question(case):
@@ -187,14 +211,16 @@ def describe(case):
                 scenario=CASES[case].scenario, question=prompt)
 
 
-def validate_prediction(prediction):
+def validate_prediction(prediction, case=None):
     if type(prediction) is not int or abs(prediction) > 1_000_000:
         raise ValueError("请使用 -1000000 到 1000000 之间的整数预测")
+    if case and case.startswith("feed-") and prediction not in (0, 1):
+        raise ValueError("请先确认预测的是允许判断缺失（1）还是不允许（0）")
 
 
 def read_observation(case, prediction, saved):
     """Ordinary reads use the saved evidence. Only an explicit import reruns a comparison."""
-    validate_prediction(prediction)
+    validate_prediction(prediction, case)
     keys = {"library", "case", "prediction", "observed", "matched", "trace", "scope"}
     if (not isinstance(saved, dict) or saved.keys() != keys or saved["library"] != VERSION
             or saved["case"] != case or type(saved["prediction"]) is not int
@@ -209,7 +235,7 @@ def run_case(case, prediction):
     """None explicitly selects a demonstration. A match tests only the predicted number."""
     question(case)
     if prediction is not None:
-        validate_prediction(prediction)
+        validate_prediction(prediction, case)
     observed, trace, scope = _EXPERIMENTS[case.split("-")[0]](case)
     matched = None if prediction is None else prediction == observed
     return dict(library=VERSION, case=case, prediction=prediction, observed=observed,

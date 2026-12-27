@@ -12,18 +12,22 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "skills" / "careerforge"
 OUTPUT = ROOT / ".local" / "releases"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 BASE = "careerforge-v" + VERSION
 # Only ship reviewed, fixed resource names. Never recurse over a checkout or a notebook.
 RESOURCES = (
     "SKILL.md",
     "agents/openai.yaml",
     "references/coaching.md",
+    "references/jobseeker.md",
+    "references/jobseeker-source.md",
     "references/tools.md",
+    "scripts/excerpt.py",
     "scripts/handoff.py",
     "scripts/journal.py",
     "scripts/lab.py",
     "scripts/practice.py",
+    "scripts/volume.py",
 )
 
 
@@ -45,7 +49,7 @@ def sources(folder):
     if not (header.startswith("---\n") and separator and "name: careerforge" in header.splitlines()
             and "description:" in header and "TODO" not in header + body and body.strip()):
         raise ValueError("Incomplete SKILL.md, run quick_validate.py before release")
-    for filename in ("SKILL.md", "references/coaching.md", "references/tools.md"):
+    for filename in (key for key in result if key.endswith(".md")):
         for link in re.findall(r"\]\(([^)]+)\)", result[filename].decode()):
             if link.startswith(("https://", "#")):
                 continue
@@ -74,6 +78,10 @@ def chat_card(resources):
     """Carry the coaching policy into ordinary chats, without a code or filesystem dependency."""
     body = resources["SKILL.md"].decode().split("\n---\n", 1)[1].strip()
     examples = resources["references/coaching.md"].decode().strip()
+    job = resources["references/jobseeker.md"].decode()
+    opening, marker, notes = job.partition("<!-- coach-only -->")
+    if not marker or not notes.strip() or not opening.strip() or "<!-- coach-only -->" in notes:
+        raise ValueError("Expected a separate, answer-free jobSeeker opening")
     # The standalone card has no executable resources. Carry over the common
     # instructions but replace the tool-selection paragraph with the data rules.
     body = re.sub(
@@ -98,9 +106,12 @@ def chat_card(resources):
         "示例里的结论与旧题答案仅供教练参考。提问时不要提前透露。"
         "如果用户要求续练卡，请把它作为可复制文本交还本人。\n\n"
     )
-    text = body + "\n\n---\n\n" + examples
+    original = resources["references/jobseeker-source.md"].decode().strip()
+    text = "\n\n---\n\n".join((body, examples, opening.strip(), original))
     text = re.sub(r"\[([^\]]+)\]\((?:\.?/)?(?:references/)?coaching\.md(?:#[^)]*)?\)",
                   r"\1（见下文）", text)
+    text = re.sub(r"\[([^\]]+)\]\((?:\.?/)?(?:references/)?jobseeker\.md(?:#[^)]*)?\)",
+                  r"\1（文末的独立练习）", text)
     if "scripts/" in text or "](references/" in text or "](tools.md" in text:
         raise ValueError("The standalone chat card still references packaged resources")
     return (policy + text + "\n").encode("utf-8")
